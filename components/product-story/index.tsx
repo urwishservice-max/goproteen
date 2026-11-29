@@ -17,7 +17,7 @@ export default function ProductStoryFlow() {
     >
       {/* Background Ambient Radial Gradient Aura */}
       <div
-        className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[900px] h-[900px] rounded-full pointer-events-none opacity-30 blur-[160px] z-0"
+        className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 md:w-[900px] md:h-[900px] w-[320px] h-[320px] max-w-full rounded-full pointer-events-none opacity-30 md:blur-[160px] blur-[60px] z-0 overflow-hidden"
         style={{
           background:
             'radial-gradient(circle at 40% 40%, rgba(16,185,129,0.22) 0%, rgba(236,72,153,0.18) 40%, rgba(168,85,247,0.15) 60%, transparent 80%)',

@@ -712,24 +712,39 @@ export default function GoProteenPage() {
     const secs = $$('[data-bar]');
     let act = 0;
     const T = { x: 0, y: -0.02, s: 1.4, ry: 0, rx: 0, op: 1, w: 1, ex: 0 };
+    (window as any).__T = T;
+
+    let secMetrics: { center: number; s: Element }[] = [];
+    function updateMetrics() {
+      const scrollY = window.scrollY || window.pageYOffset || 0;
+      secMetrics = secs.map((s) => {
+        const r = s.getBoundingClientRect();
+        return {
+          center: r.top + scrollY + r.height / 2,
+          s,
+        };
+      });
+    }
 
     function pick() {
-      const c = window.innerHeight / 2;
+      if (secMetrics.length === 0) updateMetrics();
+      const scrollY = window.scrollY || window.pageYOffset || 0;
+      const c = scrollY + window.innerHeight / 2;
       let b = 1e9;
-      secs.forEach((s, i) => {
-        const r = s.getBoundingClientRect();
-        const d = Math.abs(r.top + r.height / 2 - c);
+      for (let i = 0; i < secMetrics.length; i++) {
+        const d = Math.abs(secMetrics[i].center - c);
         if (d < b) {
           b = d;
           act = i;
         }
-      });
+      }
+      (window as any).__act = act;
 
       const s = secs[act];
       if (!s) return;
       const o = (s.dataset.orb || '0 0 1 0 1').split(' ').map(Number);
-      const k = (s.dataset.bar || '0 0 1 0 0 1 1 0').split(' ').map(Number);
       const m = window.innerWidth < 800;
+      const k = (m && s.dataset.barMobile ? s.dataset.barMobile : s.dataset.bar || '0 0 1 0 0 1 1 0').split(' ').map(Number);
 
       document.body.classList.toggle('v', s.dataset.theme === 'v');
       document.body.classList.toggle('in-bone-section', s.id === 'bone');
@@ -737,7 +752,7 @@ export default function GoProteenPage() {
 
       const orb = $('#orb');
       if (orb) {
-        if (s.id === 'bone' || s.id === 'crash') {
+        if (s.id === 'bone' || s.id === 'crash' || m) {
           orb.style.opacity = '0';
         } else {
           orb.style.transform = `translate(${o[0] * 22}vw,${o[1] * 10}vh) scale(${o[2]})`;
@@ -769,21 +784,42 @@ export default function GoProteenPage() {
           cvEl.style.visibility = 'visible';
           cvEl.style.pointerEvents = 'none';
         }
-        T.x = m ? 0 : k[0];
-        T.y = m && k[5] < 0.5 ? k[1] * 0.5 : k[1];
-        T.s = m ? k[2] * 0.8 : k[2];
+        T.x = k[0];
+        T.y = k[1];
+        T.s = k[2];
         T.ry = k[3];
         T.rx = k[4];
-        T.op = m && k[5] < 0.9 ? Math.min(k[5], 0.15) : k[5];
+        T.op = m && !s.dataset.barMobile && k[5] < 0.8 ? 0 : k[5];
         T.w = s.id === 'meet' ? UW : k[6];
         T.ex = s.id === 'anat' ? EX : 0;
       }
     }
 
-    window.addEventListener('scroll', pick, { passive: true });
-    window.addEventListener('resize', pick);
-    window.addEventListener('click', () => setTimeout(pick, 0));
-    window.addEventListener('input', () => setTimeout(pick, 0));
+    let pickScheduled = false;
+    function throttledPick() {
+      if (!pickScheduled) {
+        pickScheduled = true;
+        requestAnimationFrame(() => {
+          pick();
+          pickScheduled = false;
+        });
+      }
+    }
+
+    window.addEventListener('scroll', throttledPick, { passive: true });
+    window.addEventListener('resize', () => {
+      updateMetrics();
+      throttledPick();
+    });
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => {
+        updateMetrics();
+        throttledPick();
+      }, 100);
+    });
+    window.addEventListener('click', () => setTimeout(throttledPick, 0));
+    window.addEventListener('input', () => setTimeout(throttledPick, 0));
+    updateMetrics();
     pick();
 
     if (typeof window !== 'undefined') {
@@ -909,6 +945,7 @@ export default function GoProteenPage() {
     function run3d() {
       if (started) return;
       started = true;
+      (window as any).THREE = THREE;
 
       const cv = $('#c') as HTMLCanvasElement | null;
       if (!cv) return;
@@ -917,10 +954,10 @@ export default function GoProteenPage() {
       const r = new THREE.WebGLRenderer({
         canvas: cv,
         alpha: true,
-        antialias: !isMobile,
-        powerPreference: isMobile ? 'default' : 'high-performance',
+        antialias: true,
+        powerPreference: 'high-performance',
       });
-      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.0 : 1.5));
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
       r.toneMapping = THREE.ACESFilmicToneMapping;
       r.toneMappingExposure = 1.35;
       r.outputColorSpace = THREE.SRGBColorSpace;
@@ -931,6 +968,7 @@ export default function GoProteenPage() {
 
       const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 50);
       cam.position.z = 5.5;
+      (window as any).__cam = cam;
 
       // Chocolate bump texture
       const n = document.createElement('canvas');
@@ -954,6 +992,7 @@ export default function GoProteenPage() {
       const bar = new THREE.Group();
       bar.rotation.order = 'YXZ';
       sc.add(bar);
+      (window as any).__bar = bar;
 
       const cm = new THREE.MeshStandardMaterial({
         color: 0x3b1d12,
@@ -1265,6 +1304,7 @@ export default function GoProteenPage() {
       let ly = 0;
       let mv = 0;
       const cur = { x: 0, y: -0.02, s: 1.4, ry: 0, rx: 0, op: 1, w: 1, ex: 0 };
+      (window as any).__cur = cur;
 
       window.addEventListener('pointermove', (e) => {
         mx = e.clientX / window.innerWidth - 0.5;
@@ -1308,8 +1348,7 @@ export default function GoProteenPage() {
 
       function size() {
         if (!cv) return;
-        const isMob = typeof window !== 'undefined' && (window.innerWidth <= 800 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
-        r.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMob ? 1.0 : 1.5));
+        r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
         r.setSize(window.innerWidth, window.innerHeight, false);
         cam.aspect = window.innerWidth / window.innerHeight;
         cam.updateProjectionMatrix();
@@ -1359,7 +1398,9 @@ export default function GoProteenPage() {
           wg.visible = false;
           layers.visible = false;
 
-          glbWrapperGroup.visible = cur.w > 0.02;
+          const isAnat = (secs[act] && secs[act].id === 'anat') || cur.ex > 0.02;
+
+          glbWrapperGroup.visible = !isAnat && cur.w > 0.02;
           glbWrapperGroup.position.x = (1 - cur.w) * 3.2;
           if (wrapperMesh && wrapperMesh.material) {
             (wrapperMesh.material as THREE.Material).opacity = cur.w;
@@ -1367,8 +1408,6 @@ export default function GoProteenPage() {
 
           // Inside bar assembly is visible when unwrapped or exploded
           glbBarGroup.visible = cur.w < 0.96 || cur.ex > 0.05;
-
-          const isAnat = (secs[act] && secs[act].id === 'anat') || cur.ex > 0.02;
 
           if (innerBarController) {
             // In wrapped & unwrapped presentation (Section 7 and everywhere else),
@@ -1451,7 +1490,7 @@ export default function GoProteenPage() {
         }
 
         punch *= 0.9;
-        const S = cur.s * (window.innerWidth < 800 ? 0.62 : 1);
+        const S = cur.s;
 
         bar.position.set(cur.x * hw * 0.55, cur.y + Math.sin(t * 0.0012) * 0.05, 0);
         bar.scale.set(S * (1 + 0.16 * punch), S * (1 - 0.16 * punch), S * (1 + 0.16 * punch));
@@ -1535,27 +1574,32 @@ export default function GoProteenPage() {
         <section
           className="hero"
           data-bar="0 -0.02 1.4 0 0 1 1 0"
+          data-bar-mobile="0 0.16 0.38 0 0 1 1 0"
           data-orb="0 0 1.2 0 .9"
         >
           <span className="mono c1">GPT — 001</span>
           <span className="mono c2">Original bar</span>
-          <h1 className="big">GOPROTEEN</h1>
-          <div className="pills">
-            <span className="pill">10 g protein</span>
-            <span className="pill">102 kcal</span>
-            <span className="pill">0% added sugar</span>
-            <span className="pill">100% vegan</span>
+          <div className="hero-top">
+            <h1 className="big">GOPROTEEN</h1>
+            <div className="pills">
+              <span className="pill">10 g protein</span>
+              <span className="pill">102 kcal</span>
+              <span className="pill">0% added sugar</span>
+              <span className="pill">100% vegan</span>
+            </div>
           </div>
-          <p className="sub r" style={{ maxWidth: 'none', marginTop: '46vh' }}>
-            Wake up your muscle.
-          </p>
-          <div className="r" style={{ marginTop: '3vh' }}>
-            <a className="btn s" href="#meet">
-              Meet the bar
-            </a>
-            <a className="btn" href="#s2">
-              Why protein
-            </a>
+          <div className="hero-bottom">
+            <p className="sub r" style={{ maxWidth: 'none' }}>
+              Wake up your muscle.
+            </p>
+            <div className="r cta-buttons" style={{ marginTop: '2.5vh' }}>
+              <a className="btn s" href="#meet">
+                Meet the bar
+              </a>
+              <a className="btn" href="#s2">
+                Why protein
+              </a>
+            </div>
           </div>
           <span className="mono c3">Drag · click the bar</span>
           <span className="mono c4">90 × 30 × 12 mm</span>
@@ -2204,7 +2248,7 @@ export default function GoProteenPage() {
           <p id="ht" className="r" style={{ maxWidth: '48ch', color: 'var(--fg)' }}>
             Pick a part of your body.
           </p>
-          <details className="story">
+          <details className="story md:block hidden">
             <summary>Read the full story · The vanishing repair kit</summary>
             <div>
               <p>
@@ -2275,7 +2319,7 @@ export default function GoProteenPage() {
           <p className="mono" id="bnc">
             Tap each one · 0 / 5
           </p>
-          <details className="story">
+          <details className="story md:block hidden">
             <summary>Read the full story · The breakthrough solution: meet GoProteen</summary>
             <div>
               <p>
@@ -2293,42 +2337,47 @@ export default function GoProteenPage() {
         <section
           id="meet"
           data-bar="0 -0.05 1.55 0 0.1 1 1 0"
+          data-bar-mobile="0 0.08 0.38 0 0.1 1 1 0"
           data-orb="0 0 1.6 0 1"
           data-theme="v"
           style={{ alignItems: 'center', textAlign: 'center' }}
         >
-          <span className="mono r">Meet GoProteen</span>
-          <div className="big">UNWRAP</div>
-          <div className="r" style={{ marginTop: '50vh' }}>
-            <button className="btn s" id="uw">
-              Unwrap
-            </button>
-            <span className="mono">Drag to spin · click to crunch</span>
+          <div className="meet-top">
+            <span className="mono r">Meet GoProteen</span>
+            <div className="big">UNWRAP</div>
           </div>
-          <div className="stats r" id="stats">
-            <div>
-              <b>
-                <span data-n="10">0</span> g
-              </b>
-              <span className="mono">fermented yeast protein</span>
+          <div className="meet-bottom">
+            <div className="r meet-cta">
+              <button className="btn s" id="uw">
+                Unwrap
+              </button>
+              <span className="mono unwrap-hint">Drag to spin · click to crunch</span>
             </div>
-            <div>
-              <b>
-                <span data-n="102">0</span>
-              </b>
-              <span className="mono">kcal</span>
-            </div>
-            <div>
-              <b>
-                <span data-n="0">0</span>%
-              </b>
-              <span className="mono">added sugar</span>
-            </div>
-            <div>
-              <b>
-                <span data-n="100">0</span>%
-              </b>
-              <span className="mono">vegan</span>
+            <div className="stats r" id="stats">
+              <div>
+                <b>
+                  <span data-n="10">0</span> g
+                </b>
+                <span className="mono">fermented yeast protein</span>
+              </div>
+              <div>
+                <b>
+                  <span data-n="102">0</span>
+                </b>
+                <span className="mono">kcal</span>
+              </div>
+              <div>
+                <b>
+                  <span data-n="0">0</span>%
+                </b>
+                <span className="mono">added sugar</span>
+              </div>
+              <div>
+                <b>
+                  <span data-n="100">0</span>%
+                </b>
+                <span className="mono">vegan</span>
+              </div>
             </div>
           </div>
         </section>
@@ -2338,6 +2387,7 @@ export default function GoProteenPage() {
         <section
           id="anat"
           data-bar="0 -0.015 1.16 -0.28 0.36 1 0 0"
+          data-bar-mobile="0 -0.08 0.38 -0.28 0.36 1 0 0"
           data-orb="0 0 .9 20 .4"
           className="anat-section"
         >
@@ -2408,7 +2458,7 @@ export default function GoProteenPage() {
           <p id="gt" className="r" style={{ color: 'var(--fg)', maxWidth: '48ch' }}>
             Effortless Gut &amp; Blood Sugar Harmony.
           </p>
-          <details className="story">
+          <details className="story md:block hidden">
             <summary>Read the full story · The synbiotic advantage: effortless gut &amp; blood sugar harmony</summary>
             <div>
               <p>
@@ -2480,7 +2530,7 @@ export default function GoProteenPage() {
                 <b>Almonds &amp; cashews</b>
               </div>
             </div>
-            <details className="story">
+            <details className="story md:block hidden">
               <summary>Read the full story · The clean-label guarantee</summary>
               <div>
                 <p>
@@ -2574,6 +2624,7 @@ export default function GoProteenPage() {
         {/* Section 12: Closing / First Bite */}
         <section
           data-bar="0 0.02 1.35 0 0 1 1 0"
+          data-bar-mobile="0 0.02 0.40 0 0 1 1 0"
           data-orb="0 0 1.3 330 .8"
           data-theme="v"
           style={{ alignItems: 'center', textAlign: 'center' }}

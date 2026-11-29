@@ -73,14 +73,14 @@ export default function SynbioticAdvantageSection() {
     >
       {/* Background Ambient Glows */}
       <div
-        className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[800px] h-[600px] rounded-full pointer-events-none opacity-30 blur-[150px]"
+        className="absolute top-1/4 left-1/2 -translate-x-1/2 md:w-[800px] md:h-[600px] w-[300px] h-[300px] rounded-full pointer-events-none opacity-30 md:blur-[150px] blur-[50px]"
         style={{
           background:
             'radial-gradient(circle, rgba(236,72,153,0.22) 0%, rgba(168,85,247,0.18) 45%, rgba(253,251,247,0) 75%)',
         }}
       />
       <div
-        className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] rounded-full pointer-events-none opacity-20 blur-[130px]"
+        className="absolute bottom-1/4 right-1/4 md:w-[500px] md:h-[500px] w-[250px] h-[250px] rounded-full pointer-events-none opacity-20 md:blur-[130px] blur-[40px]"
         style={{
           background:
             'radial-gradient(circle, rgba(249,115,22,0.2) 0%, rgba(236,72,153,0.15) 50%, rgba(253,251,247,0) 80%)',
@@ -206,7 +206,7 @@ export default function SynbioticAdvantageSection() {
           </div>
 
           {/* Running Text Track 1 (Right to Left) */}
-          <div className="relative w-screen -ml-[calc((100vw-100%)/2)] overflow-hidden py-3">
+          <div className="relative w-full max-w-full overflow-hidden py-3">
             <div className="flex w-max animate-marquee-left hover:[animation-play-state:paused] cursor-grab active:cursor-grabbing">
               {/* Duplicate array for seamless infinite loop */}
               {[...BENEFITS_ROW_1, ...BENEFITS_ROW_1, ...BENEFITS_ROW_1].map((b, idx) => (

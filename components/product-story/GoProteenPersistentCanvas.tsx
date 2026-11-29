@@ -81,10 +81,10 @@ const GoProteenPersistentCanvas = forwardRef<PersistentCanvasHandle, GoProteenPe
       const renderer = new THREE.WebGLRenderer({
         canvas,
         alpha: true,
-        antialias: !isMobile,
-        powerPreference: isMobile ? 'default' : 'high-performance',
+        antialias: true,
+        powerPreference: 'high-performance',
       });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.0 : 1.5));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
       renderer.setSize(getWidth(), getHeight(), false);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.35;
