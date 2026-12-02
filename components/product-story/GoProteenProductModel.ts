@@ -11,7 +11,7 @@ export interface ProductModelHandle {
 let masterScene: THREE.Group | null = null;
 let gltfPromise: Promise<THREE.Group | null> | null = null;
 
-function loadSharedScene(): Promise<THREE.Group | null> {
+export function loadSharedScene(): Promise<THREE.Group | null> {
   if (masterScene) return Promise.resolve(masterScene);
   if (gltfPromise) return gltfPromise;
 

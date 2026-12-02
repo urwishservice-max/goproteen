@@ -409,6 +409,8 @@ export default function GoProteenPage() {
       uw.onclick = function () {
         UW = UW ? 0 : 1;
         uw.textContent = UW ? 'Unwrap' : 'Wrap it again';
+        T.w = UW;
+        if (wake3dLoop) wake3dLoop();
       };
     }
 
@@ -713,10 +715,14 @@ export default function GoProteenPage() {
     let act = 0;
     const T = { x: 0, y: -0.02, s: 1.4, ry: 0, rx: 0, op: 1, w: 1, ex: 0 };
     (window as any).__T = T;
+    let latestScrollY = window.scrollY || window.pageYOffset || 0;
+    let isHiddenSection = false;
+    let wake3dLoop: (() => void) | null = null;
 
     let secMetrics: { center: number; s: Element }[] = [];
     function updateMetrics() {
       const scrollY = window.scrollY || window.pageYOffset || 0;
+      latestScrollY = scrollY;
       secMetrics = secs.map((s) => {
         const r = s.getBoundingClientRect();
         return {
@@ -728,8 +734,8 @@ export default function GoProteenPage() {
 
     function pick() {
       if (secMetrics.length === 0) updateMetrics();
-      const scrollY = window.scrollY || window.pageYOffset || 0;
-      const c = scrollY + window.innerHeight / 2;
+      latestScrollY = window.scrollY || window.pageYOffset || 0;
+      const c = latestScrollY + window.innerHeight / 2;
       let b = 1e9;
       for (let i = 0; i < secMetrics.length; i++) {
         const d = Math.abs(secMetrics[i].center - c);
@@ -747,6 +753,7 @@ export default function GoProteenPage() {
       const k = (m && s.dataset.barMobile ? s.dataset.barMobile : s.dataset.bar || '0 0 1 0 0 1 1 0').split(' ').map(Number);
 
       document.body.classList.toggle('v', s.dataset.theme === 'v');
+      isHiddenSection = s.id === 'bone' || s.id === 'crash';
       document.body.classList.toggle('in-bone-section', s.id === 'bone');
       document.body.classList.toggle('in-crash-section', s.id === 'crash');
 
@@ -792,6 +799,7 @@ export default function GoProteenPage() {
         T.op = m && !s.dataset.barMobile && k[5] < 0.8 ? 0 : k[5];
         T.w = s.id === 'meet' ? UW : k[6];
         T.ex = s.id === 'anat' ? EX : 0;
+        if (T.op > 0.005 && wake3dLoop) wake3dLoop();
       }
     }
 
@@ -819,6 +827,14 @@ export default function GoProteenPage() {
     });
     window.addEventListener('click', () => setTimeout(throttledPick, 0));
     window.addEventListener('input', () => setTimeout(throttledPick, 0));
+    let bodyResizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      bodyResizeObserver = new ResizeObserver(() => {
+        updateMetrics();
+        throttledPick();
+      });
+      bodyResizeObserver.observe(document.body);
+    }
     updateMetrics();
     pick();
 
@@ -956,6 +972,12 @@ export default function GoProteenPage() {
         alpha: true,
         antialias: true,
         powerPreference: 'high-performance',
+      });
+      cv.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+      });
+      cv.addEventListener('webglcontextrestored', () => {
+        if (wake3dLoop) wake3dLoop();
       });
       r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
       r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1109,7 +1131,7 @@ export default function GoProteenPage() {
       const nutMats: THREE.MeshStandardMaterial[] = [];
       const nutObjects: { obj: THREE.Object3D; initY: number }[] = [];
 
-      // Load GoProTeen_model.glb
+      // Load GoProTeen_model.glb with dedicated loader instance so textures/materials are isolated to this WebGLRenderer
       const gltfLoader = new GLTFLoader();
       gltfLoader.load(
         '/models/GoProTeen_model.glb',
@@ -1357,35 +1379,28 @@ export default function GoProteenPage() {
       window.addEventListener('resize', size);
 
       let vis = true;
+      let isLooping = false;
+      let lastOp = -1;
+
       document.addEventListener('visibilitychange', () => {
         vis = !document.hidden;
-        if (vis) {
-          last = performance.now();
-          loop(last);
-        }
+        if (vis && wake3dLoop) wake3dLoop();
       });
 
-      let last = performance.now();
-      let slow = 0;
-
       function loop(t: number) {
-        if (!vis || document.body.classList.contains('lite')) return;
-        requestAnimationFrame(loop);
-
-        const dt = t - last || 16;
-        last = t;
-        slow = dt > 45 ? slow + 1 : Math.max(0, slow - 1);
-        if (slow > 100) {
-          document.body.classList.add('lite');
+        if (!vis || document.body.classList.contains('lite') || isHiddenSection || (T.op <= 0.005 && cur.op <= 0.005)) {
+          isLooping = false;
           return;
         }
+        isLooping = true;
+        requestAnimationFrame(loop);
 
         const hw = Math.tan((17.5 * Math.PI) / 180) * 5.5 * cam.aspect;
         for (const q in cur) {
-          (cur as any)[q] += ((T as any)[q] - (cur as any)[q]) * 0.07;
+          (cur as any)[q] += ((T as any)[q] - (cur as any)[q]) * 0.085;
         }
 
-        spVal += (window.scrollY * 0.0014 - spVal) * 0.06;
+        spVal += (latestScrollY * 0.0014 - spVal) * 0.06;
         ea += ev;
         ev *= 0.92;
         ea *= 0.998;
@@ -1403,7 +1418,9 @@ export default function GoProteenPage() {
           glbWrapperGroup.visible = !isAnat && cur.w > 0.02;
           glbWrapperGroup.position.x = (1 - cur.w) * 3.2;
           if (wrapperMesh && wrapperMesh.material) {
-            (wrapperMesh.material as THREE.Material).opacity = cur.w;
+            const wMat = wrapperMesh.material as THREE.Material;
+            wMat.opacity = cur.w;
+            wMat.depthWrite = cur.w > 0.98;
           }
 
           // Inside bar assembly is visible when unwrapped or exploded
@@ -1513,12 +1530,21 @@ export default function GoProteenPage() {
           );
         }
 
-        cv.style.opacity = String(cur.op);
-        // Skip expensive 3D rendering when canvas is hidden or in bone/crash sections
-        if (cur.op > 0.005 && !document.body.classList.contains('in-bone-section') && !document.body.classList.contains('in-crash-section')) {
+        if (Math.abs(cur.op - lastOp) > 0.002) {
+          lastOp = cur.op;
+          cv.style.opacity = String(cur.op);
+        }
+        if (cur.op > 0.005 && !isHiddenSection) {
           r.render(sc, cam);
         }
       }
+
+      wake3dLoop = () => {
+        if (!isLooping && vis && !document.body.classList.contains('lite') && !isHiddenSection && T.op > 0.005) {
+          isLooping = true;
+          requestAnimationFrame(loop);
+        }
+      };
 
       requestAnimationFrame(loop);
     }
@@ -1526,17 +1552,14 @@ export default function GoProteenPage() {
     if (weak) {
       document.body.classList.add('lite');
     } else {
-      const go = () => boot3d();
-      if ('requestIdleCallback' in window) {
-        (window as any).requestIdleCallback(go, { timeout: 2500 });
-      } else {
-        setTimeout(go, 1200);
-      }
+      // Boot immediately on mount (same as ProductStoryFlow) so Hero bar appears right away
+      boot3d();
     }
 
     return () => {
       // Cleanup observers
       io.disconnect();
+      if (bodyResizeObserver) bodyResizeObserver.disconnect();
     };
   }, []);
 
@@ -1545,7 +1568,6 @@ export default function GoProteenPage() {
       {/* Background Interactive Layer */}
       <div id="orb"></div>
       <canvas id="c"></canvas>
-      <div className="cssbar"></div>
       <div id="cur"></div>
 
       {/* Progress & Toast */}
